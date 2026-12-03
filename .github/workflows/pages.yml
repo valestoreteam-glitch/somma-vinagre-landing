@@ -4,14 +4,41 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  commit-binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode binary assets and commit
+        run: |
+          python3 - <<'PY'
+          import base64, pathlib
+          src = pathlib.Path('assets-b64')
+          dest = pathlib.Path('assets')
+          dest.mkdir(exist_ok=True)
+          for p in sorted(src.glob('*.b64')):
+              out = dest / p.name[:-4]
+              out.write_bytes(base64.b64decode(p.read_text()))
+              print('wrote', out, out.stat().st_size)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/*.jpg assets/*.png
+          if git diff --cached --quiet; then
+            echo "No binary asset changes"
+          else
+            git commit -m "Add decoded binary image assets"
+            git push
+          fi
   deploy:
+    needs: commit-binaries
+    continue-on-error: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
